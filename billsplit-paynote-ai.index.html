@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BillSplit & PayNote AI</title>
+  <style>
+    * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body {
+      margin: 0; padding: 20px; background: #0f172a; color: #f8fafc;
+      display: flex; justify-content: center; align-items: flex-start; min-height: 100vh;
+    }
+    .container {
+      width: 100%; max-width: 680px; background: #1e293b; border-radius: 16px;
+      padding: 24px; box-shadow: 0 12px 30px rgba(0,0,0,0.35); border: 1px solid #334155;
+    }
+    .badge {
+      display: inline-block; background: #2563eb; color: #fff; font-size: 12px;
+      font-weight: 600; padding: 4px 10px; border-radius: 999px; margin-bottom: 10px;
+    }
+    h1 { margin: 0 0 6px; font-size: 24px; }
+    p.sub { margin: 0 0 18px; color: #94a3b8; font-size: 14px; }
+    label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; color: #cbd5e1; }
+    textarea, input {
+      width: 100%; padding: 12px; border-radius: 10px; border: 1px solid #475569;
+      background: #0f172a; color: #f8fafc; font-size: 14px; margin-bottom: 14px;
+    }
+    textarea { min-height: 95px; resize: vertical; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+    button {
+      background: #2563eb; color: #fff; border: none; padding: 12px 18px;
+      border-radius: 10px; font-size: 14px; font-weight: 600; cursor: pointer;
+    }
+    button:hover { background: #1d4ed8; }
+    button.secondary { background: #334155; }
+    button.secondary:hover { background: #475569; }
+    .card {
+      background: #0f172a; border: 1px solid #334155; border-radius: 12px;
+      padding: 16px; margin-top: 16px;
+    }
+    .card h3 { margin: 0 0 10px; font-size: 16px; color: #60a5fa; }
+    ul { margin: 0; padding-left: 18px; line-height: 1.7; font-size: 14px; }
+    .note-box {
+      background: #1e293b; border-left: 4px solid #22c55e; padding: 12px;
+      border-radius: 8px; font-size: 14px; white-space: pre-line; margin-top: 8px;
+    }
+    .error { color: #f87171; font-size: 13px; margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <span class="badge">AI Expense & Settlement Assistant</span>
+    <h1>BillSplit & PayNote AI</h1>
+    <p class="sub">Apne group ke kharch natural text mein likhein—turant fair split, settlement aur payment reminder note payein.</p>
+
+    <label for="occasion">Expense Title / Occasion</label>
+    <input id="occasion" type="text" value="Team Lunch & Cab Bill" placeholder="e.g., Goa Trip Dinner" />
+
+    <label for="expenseInput">Enter Expenses (e.g., Rahul 600, Amit 900, Priya 300, Neha 0)</label>
+    <textarea id="expenseInput">Rahul 600, Amit 900, Priya 300, Neha 0</textarea>
+
+    <div class="row">
+      <button onclick="analyzeExpenses()">Calculate Split & Generate Note</button>
+      <button class="secondary" onclick="loadSample()">Try Another Sample</button>
+    </div>
+
+    <div id="errorMsg" class="error"></div>
+
+    <div id="outputArea" style="display:none;">
+      <div class="card">
+        <h3>1. Expense Summary</h3>
+        <ul id="summaryList"></ul>
+      </div>
+
+      <div class="card">
+        <h3>2. Smart Settlement Plan (Who Pays Whom)</h3>
+        <ul id="settlementList"></ul>
+      </div>
+
+      <div class="card">
+        <h3>3. Ready-to-Send Payment Reminder Note</h3>
+        <div id="payNote" class="note-box"></div>
+        <div style="margin-top:10px;">
+          <button class="secondary" onclick="copyNote()">Copy Reminder Note</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function loadSample() {
+      document.getElementById('occasion').value = 'Weekend Cafe & Movie';
+      document.getElementById('expenseInput').value = 'Aarav paid 1250, Kabir paid 450, Riya paid 0, Sanya paid 300';
+      analyzeExpenses();
+    }
+
+    function parseExpenses(raw) {
+      const entries = raw.split(/[\n,;]+/).map(s => s.trim()).filter(Boolean);
+      const people = [];
+      for (const item of entries) {
+        const match = item.match(/^([a-zA-Z\s]+?)\s*(?:paid|:|-|=)?\s*(?:₹|rs\.?|inr)?\s*(\d+(?:\.\d+)?)$/i);
+        if (match) {
+          const name = match[1].trim();
+          const amount = parseFloat(match[2]);
+          const existing = people.find(p => p.name.toLowerCase() === name.toLowerCase());
+          if (existing) existing.paid += amount;
+          else people.push({ name, paid: amount });
+        }
+      }
+      return people;
+    }
+
+    function analyzeExpenses() {
+      const raw = document.getElementById('expenseInput').value.trim();
+      const occasion = document.getElementById('occasion').value.trim() || 'Shared Expense';
+      const errorMsg = document.getElementById('errorMsg');
+      const outputArea = document.getElementById('outputArea');
+
+      errorMsg.textContent = '';
+      const people = parseExpenses(raw);
+
+      if (people.length < 2) {
+        outputArea.style.display = 'none';
+        errorMsg.textContent = 'Kam se kam 2 logon ke naam aur amount daalein (jaise: Rahul 600, Amit 900).';
+        return;
+      }
+
+      const total = people.reduce((sum, p) => sum + p.paid, 0);
+      const share = total / people.length;
+
+      const summaryList = document.getElementById('summaryList');
+      summaryList.innerHTML = `
+        <li><strong>Total Expense:</strong> ₹${total.toFixed(2)}</li>
+        <li><strong>Participants:</strong> ${people.length} people</li>
+        <li><strong>Equal Share Per Person:</strong> ₹${share.toFixed(2)}</li>
+      `;
+
+      const debtors = [];
+      const creditors = [];
+      people.forEach(p => {
+        const diff = +(p.paid - share).toFixed(2);
+        if (diff < -0.01) debtors.push({ name: p.name, amount: -diff });
+        else if (diff > 0.01) creditors.push({ name: p.name, amount: diff });
+      });
+
+      const settlements = [];
+      let i = 0, j = 0;
+      while (i < debtors.length && j < creditors.length) {
+        const pay = Math.min(debtors[i].amount, creditors[j].amount);
+        settlements.push(`${debtors[i].name} pays ₹${pay.toFixed(2)} to ${creditors[j].name}`);
+        debtors[i].amount = +(debtors[i].amount - pay).toFixed(2);
+        creditors[j].amount = +(creditors[j].amount - pay).toFixed(2);
+        if (debtors[i].amount <= 0.01) i++;
+        if (creditors[j].amount <= 0.01) j++;
+      }
+
+      const settlementList = document.getElementById('settlementList');
+      settlementList.innerHTML = settlements.length
+        ? settlements.map(s => `<li>${s}</li>`).join('')
+        : '<li>All settled! Everyone paid an equal share.</li>';
+
+      const noteLines = [
+        `Hi team! Here is the expense summary for "${occasion}":`,
+        `Total: ₹${total.toFixed(2)} | Per Person Share: ₹${share.toFixed(2)}`,
+        ``,
+        `Settlement Details:`,
+        ...(settlements.length ? settlements.map(s => `• ${s}`) : ['• No pending dues!']),
+        ``,
+        `Please complete your UPI transfer at your convenience. Thanks!`
+      ];
+      document.getElementById('payNote').textContent = noteLines.join('\n');
+      outputArea.style.display = 'block';
+    }
+
+    function copyNote() {
+      const text = document.getElementById('payNote').textContent;
+      navigator.clipboard.writeText(text);
+      alert('Payment reminder note copied!');
+    }
+
+    analyzeExpenses();
+  </script>
+</body>
+</html>
